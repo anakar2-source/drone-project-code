@@ -2,4 +2,4 @@
 
 Code for my drone project.
 
-Open `index.html` to use the Python code page. It provides an editable code box, browser saving, copy, and `.py` download actions.
+The public page displays and syntax-highlights [`main.py`](./main.py). Edit that file and push the changes to GitHub to update the public code. The page editor also saves drafts in the current browser and can copy or download the code.

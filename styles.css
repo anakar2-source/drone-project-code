@@ -110,25 +110,50 @@ button.secondary {
   font-size: 0.78rem;
 }
 
-#code-editor {
+#code-editor,
+.CodeMirror {
   display: block;
   width: 100%;
-  min-height: 520px;
-  resize: vertical;
+  min-height: 640px;
+  height: auto;
   border: 0;
   outline: 0;
-  padding: 22px;
   background: #0d1828;
   color: #dbe8f8;
-  caret-color: #67a7e8;
   font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   font-size: 0.95rem;
   line-height: 1.65;
   tab-size: 4;
 }
 
-#code-editor:focus {
+.CodeMirror {
+  padding: 18px 0;
+  caret-color: #67a7e8;
+}
+
+.CodeMirror-gutters {
+  border-right: 1px solid #263852;
+  background: #111e30;
+}
+
+.CodeMirror-linenumber {
+  color: #7185a0;
+}
+
+.CodeMirror-focused {
   box-shadow: inset 0 0 0 2px rgba(103, 167, 232, 0.3);
+}
+
+.editor-note {
+  margin: 12px 2px 0;
+  color: #89a0be;
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.editor-note code {
+  color: #cfe0f5;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 }
 
 @media (max-width: 650px) {
@@ -150,7 +175,8 @@ button.secondary {
     flex: 1;
   }
 
-  #code-editor {
-    min-height: 460px;
+  #code-editor,
+  .CodeMirror {
+    min-height: 520px;
   }
 }
