@@ -1,214 +1,189 @@
+from pathlib import Path
+import csv
+
 import matplotlib.pyplot as plt
 import numpy as np
-from scipy.integrate import cumulative_trapezoid, solve_ivp
+from scipy.integrate import solve_ivp, trapezoid
+
+M, G, ARM = 1.5, 9.81, 0.25
+I = np.array([0.025, 0.025, 0.045])
+KF, KQ, JR, TR = 1e-5, 1.5e-7, 2e-5, 0.05
+MIXER = np.array([[1, 1, 1, 1], [0, -ARM, 0, ARM],
+                  [-ARM, 0, ARM, 0], [-KQ/KF, KQ/KF, -KQ/KF, KQ/KF]])
+# Illustrative 4S, 5 Ah pack from the team notes and assumed losses.
+NOMINAL_VOLTAGE, CAPACITY_AH = 14.8, 5.0
+USABLE_FRACTION, DRIVE_EFFICIENCY = 0.8, 0.7
+OUT = Path("ae352_results")
 
 
-# SI units. Mass, inertias, and rotor coefficients are provisional.
-MASS = 1.5
-GRAVITY = 9.81
-ARM = 0.250
-INERTIA = np.array([0.025, 0.025, 0.045])
-KF = 1.0e-5
-KQ = 1.5e-7
-JR = 2.0e-5
-ROTOR_RESPONSE = 0.05
-
-# Plus configuration from the team report.
-# Maps individual rotor thrusts to total thrust and roll, pitch, yaw moments.
-MIXER = np.array([
-    [1.0, 1.0, 1.0, 1.0],
-    [0.0, -ARM, 0.0, ARM],
-    [-ARM, 0.0, ARM, 0.0],
-    [-KQ / KF, KQ / KF, -KQ / KF, KQ / KF],
-])
+def segment(t, start, duration, displacement):
+    """Quintic displacement, velocity and acceleration."""
+    u = np.clip((t - start) / duration, 0, 1)
+    return displacement * np.array([
+        10*u**3 - 15*u**4 + 6*u**5,
+        (30*u**2 - 60*u**3 + 30*u**4) / duration,
+        (60*u - 180*u**2 + 120*u**3) / duration**2,
+    ])
 
 
 def reference(t, mission):
-    """Return desired inertial position, velocity, and acceleration."""
     if mission == "hover":
-        return np.array([0.0, 0.0, 1.0]), np.zeros(3), np.zeros(3)
+        return np.array([0., 0., 1.]), np.zeros(3), np.zeros(3), 0.
+    if mission == "circle":
+        a = 0.25*t
+        return (np.array([2*np.cos(a), 2*np.sin(a), 1.]),
+                0.5*np.array([-np.sin(a), np.cos(a), 0]),
+                -0.125*np.array([np.cos(a), np.sin(a), 0]), 0.)
+    x = segment(t, 8, 5, 5)
+    y = segment(t, 27, 5, 5)
+    z = segment(t, 1, 5, 1)
+    yaw = segment(t, 16, 8, np.pi/2)[0]
+    if t >= 36:
+        # Ramp to 0.008 m/s over two seconds with continuous acceleration.
+        elapsed = t - 36
+        u = min(elapsed / 2, 1)
+        z = np.array([
+            1 - 0.016*(u**3 - 0.5*u**4) - 0.008*max(elapsed-2, 0),
+            -0.008*(3*u**2 - 2*u**3),
+            -0.004*(6*u-6*u**2),
+        ])
+    position, velocity, acceleration = np.array([x, y, z]).T
+    return position, velocity, acceleration, yaw
 
-    radius = 2.0
-    angular_rate = 0.5 / radius
-    angle = angular_rate * t
-    radial = np.array([np.cos(angle), np.sin(angle), 0.0])
-    tangent = np.array([-np.sin(angle), np.cos(angle), 0.0])
 
-    return (
-        radius * radial + np.array([0.0, 0.0, 1.0]),
-        radius * angular_rate * tangent,
-        -radius * angular_rate**2 * radial,
-    )
-
-
-def motor_command(t, state, mission):
-    """Turn position and attitude errors into four motor torques."""
-    position, velocity, angles, body_rates, rotor_speed = np.split(
-        state, [3, 6, 9, 12]
-    )
+def command(t, state, mission):
+    pos, vel, angles, rates, omega = np.split(state[:16], [3, 6, 9, 12])
     roll, pitch, yaw = angles
-    desired_position, desired_velocity, desired_acceleration = reference(t, mission)
-
-    # Outer loop: position and velocity feedback.
-    acceleration = (
-        desired_acceleration
-        + 1.5 * (desired_position - position)
-        + 2.0 * (desired_velocity - velocity)
-    )
-    ax, ay, az = acceleration
-
-    roll_command = (ax * np.sin(yaw) - ay * np.cos(yaw)) / GRAVITY
-    pitch_command = (ax * np.cos(yaw) + ay * np.sin(yaw)) / GRAVITY
-    tilt_limit = np.deg2rad(25.0)
-    tilt_command = np.clip(
-        [roll_command, pitch_command], -tilt_limit, tilt_limit
-    )
-
-    # Compensate for the reduction in vertical thrust when tilted.
-    vertical_projection = max(np.cos(roll) * np.cos(pitch), 0.2)
-    total_thrust = MASS * max(GRAVITY + az, 0.0) / vertical_projection
-
-    # Inner loop: attitude feedback and body-rate damping.
-    yaw_error = (-yaw + np.pi) % (2.0 * np.pi) - np.pi
-    attitude_error = np.r_[tilt_command - angles[:2], yaw_error]
-    moments = INERTIA * (25.0 * attitude_error - 8.0 * body_rates)
-
-    # Allocate thrust, find the target rotor speeds, and command motor torque.
-    rotor_thrust = np.linalg.solve(MIXER, np.r_[total_thrust, moments])
-    desired_rotor_speed = np.sqrt(np.maximum(rotor_thrust, 0.0) / KF)
-    aerodynamic_torque = KQ * rotor_speed**2
-    speed_correction = JR * (desired_rotor_speed - rotor_speed) / ROTOR_RESPONSE
-
-    return np.maximum(aerodynamic_torque + speed_correction, 0.0)
+    des_pos, des_vel, des_acc, des_yaw = reference(t, mission)
+    ax, ay, az = des_acc + 1.5*(des_pos-pos) + 2*(des_vel-vel)
+    tilt = np.array([np.sin(yaw)*ax - np.cos(yaw)*ay,
+                     np.cos(yaw)*ax + np.sin(yaw)*ay]) / G
+    limit = np.deg2rad(25)
+    yaw_error = (des_yaw-yaw+np.pi) % (2*np.pi) - np.pi
+    error = np.r_[np.clip(tilt, -limit, limit)-angles[:2], yaw_error]
+    moments = I*(25*error-8*rates)
+    thrust = M*max(G+az, 0)/max(np.cos(roll)*np.cos(pitch), 0.2)
+    target = np.sqrt(np.maximum(np.linalg.solve(MIXER, np.r_[thrust, moments]), 0)/KF)
+    return np.maximum(KQ*omega**2 + JR*(target-omega)/TR, 0)
 
 
 def dynamics(t, state, mission):
-    """Evaluate the derivatives of the 16 states in the team report."""
-    velocity = state[3:6]
-    phi, theta, psi = state[6:9]
-    p, q, r = state[9:12]
-    rotor_speed = state[12:16]
-
-    thrust, tx, ty, tz = MIXER @ (KF * rotor_speed**2)
-    motor_torque = motor_command(t, state, mission)
-
-    sin_phi, cos_phi = np.sin(phi), np.cos(phi)
-    sin_theta, cos_theta = np.sin(theta), np.cos(theta)
-    sin_psi, cos_psi = np.sin(psi), np.cos(psi)
-
-    acceleration = np.array([
-        thrust / MASS * (cos_psi * sin_theta * cos_phi + sin_psi * sin_phi),
-        thrust / MASS * (sin_psi * sin_theta * cos_phi - cos_psi * sin_phi),
-        thrust / MASS * cos_theta * cos_phi - GRAVITY,
-    ])
-
-    coupled_rate = q * sin_phi + r * cos_phi
-    euler_rates = np.array([
-        p + np.tan(theta) * coupled_rate,
-        q * cos_phi - r * sin_phi,
-        coupled_rate / cos_theta,
-    ])
-
-    ixx, iyy, izz = INERTIA
-    angular_acceleration = np.array([
-        (tx + (iyy - izz) * q * r) / ixx,
-        (ty + (izz - ixx) * r * p) / iyy,
-        (tz + (ixx - iyy) * p * q) / izz,
-    ])
-
-    rotor_acceleration = (motor_torque - KQ * rotor_speed**2) / JR
-    return np.r_[
-        velocity, acceleration, euler_rates,
-        angular_acceleration, rotor_acceleration,
-    ]
+    _, vel, angles, rates, omega = np.split(state[:16], [3, 6, 9, 12])
+    thrust, *moments = MIXER @ (KF*omega**2)
+    torque = command(t, state, mission)
+    sr, sp, sy = np.sin(angles)
+    cr, cp, cy = np.cos(angles)
+    p, q, r = rates
+    coupled = q*sr+r*cr
+    accel = thrust/M*np.array([cy*sp*cr+sy*sr, sy*sp*cr-cy*sr, cp*cr])
+    accel[2] -= G
+    # Normal support for the level initial ground phase.
+    if mission == "combined" and t < 36 and state[2] <= 0 and vel[2] <= 0:
+        accel[2] = max(accel[2], 0)
+    return np.r_[vel, accel, p+sp/cp*coupled, q*cr-r*sr, coupled/cp,
+                 (moments-np.cross(rates, I*rates))/I,
+                 (torque-KQ*omega**2)/JR, torque@omega/3600]
 
 
-def simulate(mission):
-    """Integrate the motion and calculate cumulative mechanical shaft energy."""
-    duration = 120 if mission == "hover" else 60
-    time = np.linspace(0.0, duration, duration * 50 + 1)
-
-    initial_state = np.zeros(16)
-    initial_state[:3], initial_state[3:6], _ = reference(0.0, mission)
-    initial_state[12:16] = np.sqrt(MASS * GRAVITY / (4.0 * KF))
-
-    solution = solve_ivp(
-        dynamics,
-        (0.0, duration),
-        initial_state,
-        args=(mission,),
-        t_eval=time,
-        max_step=0.05,
-        rtol=1e-7,
-        atol=1e-9,
-    )
-    if not solution.success:
-        raise RuntimeError(solution.message)
-
-    history = solution.y.T
-    shaft_power = np.array([
-        motor_command(t, state, mission) @ state[12:16]
-        for t, state in zip(time, history)
-    ])
-    shaft_energy_wh = cumulative_trapezoid(
-        shaft_power, time, initial=0.0
-    ) / 3600.0
-    return time, history, shaft_energy_wh
+def touchdown(t, state, mission):
+    return state[2] if t >= 36 else 1.0
 
 
-def plot_results(time, history, shaft_energy_wh, mission):
-    """Display and save one compact, three-panel figure per mission."""
-    target = np.array([reference(t, mission)[0] for t in time])
-    fig, axes = plt.subplots(
-        1, 3, figsize=(7.2, 2.35), layout="constrained"
-    )
-
-    for i, label in enumerate(("x", "y", "z")):
-        line, = axes[0].plot(time, history[:, i], label=label)
-        axes[0].plot(
-            time, target[:, i], "--", color=line.get_color(), alpha=0.6
-        )
-
-    for i, label in enumerate(("Roll", "Pitch", "Yaw")):
-        axes[1].plot(time, np.rad2deg(history[:, 6 + i]), label=label)
-
-    axes[2].plot(time, shaft_energy_wh)
-
-    for axis, title, ylabel in zip(
-        axes,
-        ("Position", "Attitude", "Shaft energy"),
-        ("Position (m)", "Angle (deg)", "Energy (Wh)"),
-    ):
-        axis.set_title(title, fontsize=12)
-        axis.set_xlabel("Time (s)", fontsize=11)
-        axis.set_ylabel(ylabel, fontsize=11)
-        axis.tick_params(labelsize=10)
-        axis.locator_params(axis="both", nbins=5)
-        axis.grid(alpha=0.25)
-
-    axes[0].legend(loc="best", fontsize=10)
-    axes[1].legend(loc="best", fontsize=10)
-
-    filename = f"{mission}_preliminary.pdf"
-    fig.savefig(filename, bbox_inches="tight", pad_inches=0.05)
-    plt.show()
-    plt.close(fig)
-    print(f"Saved {filename}")
+touchdown.terminal = True
+touchdown.direction = -1
 
 
-for mission in ("hover", "circle"):
-    print(f"\nRunning {mission} simulation...", flush=True)
-    time, history, shaft_energy_wh = simulate(mission)
+def simulate(mission, max_step=0.05):
+    duration = {"hover": 120, "circle": 60, "combined": 175}[mission]
+    initial = np.zeros(17)
+    initial[:3], initial[3:6], _, _ = reference(0, mission)
+    initial[12:16] = np.sqrt(M*G/(4*KF))
+    sol = solve_ivp(dynamics, (0, duration), initial, args=(mission,),
+                    max_step=max_step, atol=1e-9, rtol=1e-7,
+                    dense_output=True,
+                    events=touchdown if mission == "combined" else None)
+    if not sol.success or (mission == "combined" and not sol.t_events[0].size):
+        raise RuntimeError("Simulation failed to reach the expected endpoint")
+    t = np.r_[np.arange(0, sol.t[-1], 0.02), sol.t[-1]]
+    return t, sol.sol(t).T
 
-    altitude_error = np.max(np.abs(history[:, 2] - 1.0))
-    print(f"Duration: {time[-1]:.0f} s")
-    print(f"Maximum altitude error: {altitude_error:.5e} m")
 
+def metrics(mission, t, s):
+    speed = np.linalg.norm(s[:, 3:5], axis=1)
+    usable_wh = NOMINAL_VOLTAGE * CAPACITY_AH * USABLE_FRACTION
+    battery_wh = s[-1, 16] / DRIVE_EFFICIENCY
+    torque = np.array([command(ti, state, mission) for ti, state in zip(t, s)])
+    results = {
+        "Duration (s)": t[-1],
+        "Shaft energy (Wh)": s[-1, 16],
+        "Estimated battery energy (Wh)": battery_wh,
+        "Estimated usable energy remaining (Wh)": usable_wh - battery_wh,
+        "Peak rotor speed (rad/s)": np.max(s[:, 12:16]),
+        "Peak motor torque (N m)": np.max(torque),
+    }
+    if mission != "combined":
+        results["Maximum altitude error (m)"] = np.max(abs(s[:, 2]-1))
     if mission == "circle":
-        radius = np.linalg.norm(history[:, :2], axis=1)
-        speed = np.linalg.norm(history[:, 3:5], axis=1)
-        print(f"Radius range: {radius.min():.5f} to {radius.max():.5f} m")
-        print(f"Horizontal speed range: {speed.min():.5f} to {speed.max():.5f} m/s")
+        radius = np.linalg.norm(s[:, :2], axis=1)
+        results.update({"Minimum radius (m)": min(radius), "Maximum radius (m)": max(radius),
+                        "Minimum speed (m/s)": min(speed), "Maximum speed (m/s)": max(speed)})
+    if mission == "combined":
+        for leg, start, axis in [(1, 8, 0), (2, 27, 1)]:
+            mask = (t >= start) & (t <= start+5)
+            states = s[mask]
+            results[f"Leg {leg} displacement (m)"] = states[-1, axis]-states[0, axis]
+            results[f"Leg {leg} mean speed (m/s)"] = trapezoid(speed[mask], t[mask])/5
+            results[f"Leg {leg} maximum cross-track error (m)"] = np.max(
+                abs(states[:, 1-axis] - (0 if leg == 1 else 5)))
+            results[f"Leg {leg} maximum altitude error (m)"] = np.max(abs(states[:, 2]-1))
+        def at(second):
+            return np.argmin(abs(t-second))
 
-    print(f"Mechanical shaft energy: {shaft_energy_wh[-1]:.3f} Wh")
-    plot_results(time, history, shaft_energy_wh, mission)
+        yaw_hold = (t >= 16) & (t <= 27)
+        results.update({
+            "Altitude before leg 1 (m)": s[at(8), 2],
+            "Speed before yaw (m/s)": speed[at(16)],
+            "Yaw change (deg)": np.rad2deg(s[at(27), 8]-s[at(16), 8]),
+            "Maximum yaw-hold drift (m)": np.max(np.linalg.norm(
+                s[yaw_hold, :2]-s[at(16), :2], axis=1)),
+            "Speed before descent (m/s)": speed[at(36)],
+            "Touchdown vertical speed (m/s)": abs(s[-1, 5]),
+            "Maximum descent speed (m/s)": np.max(abs(s[t >= 36, 5])),
+        })
+    return results
+
+
+def plot(mission, t, s):
+    target = np.array([reference(ti, mission)[0] for ti in t])
+    fig, axes = plt.subplots(1, 3, figsize=(7.2, 2.55), layout="constrained")
+    for i, label in enumerate("xyz"):
+        line, = axes[0].plot(t, s[:, i], label=label)
+        axes[0].plot(t, target[:, i], "--", color=line.get_color(), alpha=0.7)
+    for i, label in enumerate(("Roll", "Pitch", "Yaw")):
+        axes[1].plot(t, np.rad2deg(s[:, 6+i]), label=label)
+    axes[2].plot(t, s[:, 16])
+    for ax, ylabel in zip(axes, ("Position (m)", "Attitude (deg)", "Shaft energy (Wh)")):
+        ax.set(xlabel="Time (s)", ylabel=ylabel)
+        ax.locator_params(nbins=5)
+        ax.grid(alpha=0.25)
+    axes[0].legend()
+    axes[1].legend()
+    fig.savefig(OUT / f"{mission}_final.pdf")
+    plt.close(fig)
+
+
+def main():
+    OUT.mkdir(exist_ok=True)
+    with (OUT / "metrics.csv").open("w", newline="") as file:
+        writer = csv.writer(file)
+        writer.writerow(["Mission", "Metric", "Value"])
+        for mission in ("hover", "circle", "combined"):
+            t, s = simulate(mission)
+            plot(mission, t, s)
+            for label, value in metrics(mission, t, s).items():
+                writer.writerow([mission, label, f"{value:.8g}"])
+                print(f"{mission} | {label} | {value:.8g}", flush=True)
+
+
+if __name__ == "__main__":
+    main()
