@@ -1,0 +1,40 @@
+Mission,Metric,Value
+hover,Duration (s),120
+hover,Shaft energy (Wh),4.4625224
+hover,Estimated battery energy (Wh),6.375032
+hover,Estimated usable energy remaining (Wh),52.824968
+hover,Peak rotor speed (rad/s),606.527
+hover,Peak motor torque (N m),0.05518125
+hover,Maximum altitude error (m),0
+circle,Duration (s),60
+circle,Shaft energy (Wh),2.2315361
+circle,Estimated battery energy (Wh),3.1879087
+circle,Estimated usable energy remaining (Wh),56.012091
+circle,Peak rotor speed (rad/s),607.50895
+circle,Peak motor torque (N m),0.05570589
+circle,Maximum altitude error (m),3.2617526e-05
+circle,Minimum radius (m),2
+circle,Maximum radius (m),2.0203514
+circle,Minimum speed (m/s),0.49954949
+circle,Maximum speed (m/s),0.51144487
+combined,Duration (s),162
+combined,Shaft energy (Wh),6.0277529
+combined,Estimated battery energy (Wh),8.6110756
+combined,Estimated usable energy remaining (Wh),50.588924
+combined,Peak rotor speed (rad/s),615.17408
+combined,Peak motor torque (N m),0.056771308
+combined,Leg 1 displacement (m),4.9940883
+combined,Leg 1 mean speed (m/s),1.0342595
+combined,Leg 1 maximum cross-track error (m),1.1877298e-09
+combined,Leg 1 maximum altitude error (m),0.0024694915
+combined,Leg 2 displacement (m),4.9940894
+combined,Leg 2 mean speed (m/s),1.0342593
+combined,Leg 2 maximum cross-track error (m),4.6040709e-09
+combined,Leg 2 maximum altitude error (m),0.002289346
+combined,Altitude before leg 1 (m),0.9985202
+combined,Speed before yaw (m/s),0.01163928
+combined,Yaw change (deg),90
+combined,Maximum yaw-hold drift (m),0.0037597319
+combined,Speed before descent (m/s),0.0046820084
+combined,Touchdown vertical speed (m/s),0.008
+combined,Maximum descent speed (m/s),0.0082075482

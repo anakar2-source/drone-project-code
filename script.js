@@ -112,3 +112,55 @@ downloadButton.addEventListener("click", () => {
   link.click();
   URL.revokeObjectURL(url);
 });
+
+const metricsOutput = document.querySelector("#metrics-output");
+
+fetch("./ae352_results/metrics.csv")
+  .then((response) => {
+    if (!response.ok) {
+      throw new Error(`Could not load metrics.csv (${response.status})`);
+    }
+    return response.text();
+  })
+  .then((csv) => {
+    const rows = csv.trim().split(/\r?\n/).slice(1);
+    const missions = new Map();
+
+    rows.forEach((row) => {
+      const [mission, metric, value] = row.match(/("([^"]|"")*"|[^,]+)/g)
+        ?.map((field) => field.replace(/^"|"$/g, "").replace(/""/g, '"')) ?? [];
+      if (!mission) return;
+      if (!missions.has(mission)) missions.set(mission, []);
+      missions.get(mission).push([metric, value]);
+    });
+
+    metricsOutput.replaceChildren();
+    missions.forEach((metrics, mission) => {
+      const card = document.createElement("article");
+      card.className = "metrics-mission";
+
+      const heading = document.createElement("h3");
+      heading.textContent = mission;
+      card.append(heading);
+
+      const list = document.createElement("dl");
+      metrics.forEach(([metric, value]) => {
+        const row = document.createElement("div");
+        row.className = "metric-row";
+
+        const term = document.createElement("dt");
+        term.textContent = metric;
+        const description = document.createElement("dd");
+        description.textContent = value;
+
+        row.append(term, description);
+        list.append(row);
+      });
+      card.append(list);
+      metricsOutput.append(card);
+    });
+  })
+  .catch((error) => {
+    metricsOutput.textContent = "Metrics are unavailable.";
+    console.error(error);
+  });

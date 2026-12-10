@@ -156,6 +156,140 @@ button.secondary {
   font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 }
 
+.outputs-card {
+  margin-top: 32px;
+  overflow: hidden;
+  border: 1px solid #263852;
+  border-radius: 14px;
+  background: #0d1828;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.28);
+}
+
+.outputs-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  border-bottom: 1px solid #263852;
+  padding: 20px 20px 16px;
+  background: #111e30;
+}
+
+.outputs-toolbar .eyebrow {
+  margin-bottom: 3px;
+}
+
+.outputs-toolbar h2 {
+  margin: 0;
+  font-size: clamp(1.5rem, 3vw, 2.1rem);
+}
+
+.download-results,
+.plot-heading a {
+  color: #82addd;
+  font-size: 0.82rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.download-results {
+  border: 1px solid #33455e;
+  border-radius: 9px;
+  padding: 10px 12px;
+  background: #172438;
+}
+
+.download-results:hover,
+.plot-heading a:hover {
+  color: #b8d7f8;
+}
+
+.plot-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  padding: 14px;
+}
+
+.plot-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #263852;
+  border-radius: 10px;
+  background: #111e30;
+}
+
+.plot-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  border-bottom: 1px solid #263852;
+  padding: 0 12px;
+}
+
+.plot-heading h3 {
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+.plot-card img {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #fff;
+}
+
+.metrics-output {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  border-top: 1px solid #263852;
+  padding: 14px;
+}
+
+.metrics-mission {
+  min-width: 0;
+  border: 1px solid #263852;
+  border-radius: 10px;
+  background: #111e30;
+  padding: 14px;
+}
+
+.metrics-mission h3 {
+  margin: 0 0 10px;
+  text-transform: capitalize;
+}
+
+.metrics-mission dl {
+  margin: 0;
+}
+
+.metric-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  border-top: 1px solid rgba(38, 56, 82, 0.72);
+  padding: 7px 0;
+  font-size: 0.78rem;
+}
+
+.metric-row:first-child {
+  border-top: 0;
+}
+
+.metric-row dt {
+  color: #a9bbd1;
+}
+
+.metric-row dd {
+  margin: 0;
+  color: #dce8f7;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-weight: 700;
+  text-align: right;
+}
+
 @media (max-width: 650px) {
   .page-shell {
     width: min(100% - 20px, 1100px);
@@ -178,5 +312,14 @@ button.secondary {
   #code-editor,
   .CodeMirror {
     min-height: 520px;
+  }
+
+  .outputs-toolbar {
+    align-items: start;
+  }
+
+  .plot-grid,
+  .metrics-output {
+    grid-template-columns: 1fr;
   }
 }

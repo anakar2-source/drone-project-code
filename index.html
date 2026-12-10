@@ -42,6 +42,44 @@
       <p class="editor-note">
         Your code is loaded from <code>main.py</code>. Changes in the editor are saved only in this browser.
       </p>
+
+      <section class="outputs-card" aria-labelledby="outputs-heading">
+        <div class="outputs-toolbar">
+          <div>
+            <p class="eyebrow">Simulation results</p>
+            <h2 id="outputs-heading">Outputs</h2>
+          </div>
+          <a class="download-results" href="ae352_results/metrics.csv" download>Download metrics CSV</a>
+        </div>
+
+        <div class="plot-grid">
+          <article class="plot-card">
+            <div class="plot-heading">
+              <h3>Hover mission</h3>
+              <a href="ae352_results/hover_final.pdf" target="_blank" rel="noreferrer">Open PDF</a>
+            </div>
+            <img src="ae352_results/hover_final.png" alt="Hover mission simulation plot" />
+          </article>
+          <article class="plot-card">
+            <div class="plot-heading">
+              <h3>Circle mission</h3>
+              <a href="ae352_results/circle_final.pdf" target="_blank" rel="noreferrer">Open PDF</a>
+            </div>
+            <img src="ae352_results/circle_final.png" alt="Circle mission simulation plot" />
+          </article>
+          <article class="plot-card">
+            <div class="plot-heading">
+              <h3>Combined mission</h3>
+              <a href="ae352_results/combined_final.pdf" target="_blank" rel="noreferrer">Open PDF</a>
+            </div>
+            <img src="ae352_results/combined_final.png" alt="Combined mission simulation plot" />
+          </article>
+        </div>
+
+        <div id="metrics-output" class="metrics-output" aria-live="polite">
+          Loading metrics...
+        </div>
+      </section>
     </main>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
